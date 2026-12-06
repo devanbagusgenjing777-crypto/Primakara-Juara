@@ -22,7 +22,51 @@ const sukses = (id: string, m: string) => console.log(`✅🎉 [${id}] BERHASIL 
 let urlLomba = '';
 
 // ---------- CARI LOMBA ----------
-async function pilihLomba(page: Page, statusDicari: string) {
+// Membuka submenu (Pengajuan / Pelaporan) dengan beberapa cara, karena bentuk menunya (link/tombol/teks) bisa berbeda.
+async function bukaMenuLomba(page: Page, menu: 'Pengajuan' | 'Pelaporan') {
+  const nama = new RegExp(`^\\s*${menu}\\s*$`, 'i');
+  const kandidat = () =>
+    page
+      .getByRole('link', { name: nama })
+      .or(page.getByRole('button', { name: nama }))
+      .or(page.getByRole('menuitem', { name: nama }))
+      .or(page.getByText(nama))
+      .first();
+
+  // tunggu halaman & sidebar selesai dimuat (isVisible() tidak menunggu, jadi dulu sering salah baca "tidak ada")
+  await page.waitForLoadState('networkidle').catch(() => {});
+  const adaDalam = (loc: ReturnType<typeof kandidat>, ms: number) => loc.waitFor({ state: 'visible', timeout: ms }).then(() => true, () => false);
+
+  // 1) submenu sudah terlihat (ditunggu sampai 8 detik)
+  if (await adaDalam(kandidat(), 8_000)) {
+    await kandidat().click();
+    return;
+  }
+  // 2) buka menu induk "Lomba" (link / tombol / teks, tidak harus persis) lalu cari lagi
+  const induk = page
+    .getByRole('link', { name: /^\s*Lomba\s*$/i })
+    .or(page.getByRole('button', { name: /^\s*Lomba\s*$/i }))
+    .or(page.getByText(/^\s*Lomba\s*$/i))
+    .first();
+  if (await adaDalam(induk, 5_000)) {
+    await induk.click();
+    if (await adaDalam(kandidat(), 5_000)) {
+      await kandidat().click();
+      return;
+    }
+  }
+  // 3) cadangan terakhir: alamat langsung (pola yang sama dengan Ditmawa: /lomba/pelaporan)
+  langkah(`⚠️ Menu "${menu}" tidak ditemukan di sidebar, mencoba alamat langsung /lomba/${menu.toLowerCase()}`);
+  await page.goto(`/lomba/${menu.toLowerCase()}`);
+  const isi = (await page.locator('body').innerText()).slice(0, 400);
+  expect(
+    !/404|not found|tidak ditemukan/i.test(isi),
+    `❌ Menu "${menu}" tidak ditemukan di sidebar dan alamat /lomba/${menu.toLowerCase()} juga tidak ada. Cek nama menu di screenshot test-failed-1.png.`,
+  ).toBe(true);
+}
+
+// menu = tempat lomba dicari: 'Pengajuan' (status Disetujui) atau 'Pelaporan' (status Menunggu Laporan Hasil)
+async function pilihLomba(page: Page, statusDicari: string, menu: 'Pengajuan' | 'Pelaporan' = 'Pengajuan') {
   if (process.env.LOMBA_ID) {
     urlLomba = `/lomba/${process.env.LOMBA_ID}`;
     langkah(`Memakai LOMBA_ID dari .env → ${urlLomba}`);
@@ -38,10 +82,11 @@ async function pilihLomba(page: Page, statusDicari: string) {
     return;
   }
 
-  // Lomba berstatus Disetujui ada di menu Pengajuan; form Update Pasca Lomba ada di halaman detailnya
-  langkah('📚 Membuka menu Pengajuan');
+  // Disetujui → dicari di menu Pengajuan; Menunggu Laporan Hasil → dicari di menu Pelaporan.
+  // Form Update Pasca Lomba / Laporan Hasil Final ada di halaman detail lomba.
+  langkah(`📚 Membuka menu ${menu}`);
   await page.goto('/dashboard');
-  await page.getByRole('link', { name: 'Pengajuan', exact: true }).first().click();
+  await bukaMenuLomba(page, menu);
   await page.waitForLoadState('networkidle');
 
   // Hanya kartu berstatus "statusDicari" yang dibuka, kartu lain diabaikan.
@@ -70,11 +115,11 @@ async function pilihLomba(page: Page, statusDicari: string) {
       }
       return null;
     }, statusDicari);
-    if (!href && hal === 1) langkah(`🔎 Belum ada kartu "${statusDicari}" di halaman 1, lanjut halaman berikutnya`);
+    if (!href && hal === 1) langkah(`🔎 Belum ada kartu "${statusDicari}" di menu ${menu} halaman 1, lanjut halaman berikutnya`);
   }
   expect(
     href,
-    `❌ Tidak ada lomba berstatus "${statusDicari}" di menu Pengajuan. Setujui dulu lewat Ditmawa, atau isi LOMBA_ID di .env.`,
+    `❌ Tidak ada lomba berstatus "${statusDicari}" di menu ${menu}. Jalankan TC-MHS-006 dulu (atau setujui lewat Ditmawa), atau isi LOMBA_ID di .env.`,
   ).toBeTruthy();
   urlLomba = new URL(href!, page.url()).pathname;
   langkah(`Lomba terpilih: ${urlLomba}`);
@@ -83,7 +128,7 @@ async function pilihLomba(page: Page, statusDicari: string) {
 // =====================================================================
 test('TC-MHS-006 — Update Pasca Lomba → Menunggu Laporan Hasil', async ({ page }) => {
   mulai('TC-MHS-006', 'Update Pasca Lomba');
-  await pilihLomba(page, 'Disetujui');
+  await pilihLomba(page, 'Disetujui', 'Pengajuan');
   await page.goto(urlLomba);
 
   langkah('⬇️ Gulir ke bagian "Update Pasca Lomba"');
@@ -126,7 +171,7 @@ test('TC-MHS-006 — Update Pasca Lomba → Menunggu Laporan Hasil', async ({ pa
 // =====================================================================
 test('TC-MHS-007 — Laporan Hasil Final → Menunggu Finalisasi', async ({ page }) => {
   mulai('TC-MHS-007', 'Kirim Laporan Hasil Final');
-  await pilihLomba(page, 'Menunggu Laporan Hasil');
+  await pilihLomba(page, 'Menunggu Laporan Hasil', 'Pelaporan');
   await page.goto(urlLomba);
 
   langkah('⬇️ Gulir ke bagian "Laporan Hasil Final"');

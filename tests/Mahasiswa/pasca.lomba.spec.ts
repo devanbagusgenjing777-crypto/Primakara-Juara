@@ -21,6 +21,9 @@ const sukses = (id: string, m: string) => console.log(`✅🎉 [${id}] BERHASIL 
 
 let urlLomba = '';
 
+// huruf kecil tanpa spasi/tanda baca: "Menunggu Laporan Hasil" = "menunggu-laporan-hasil"
+const kunci = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
 // ---------- CARI LOMBA ----------
 // Membuka submenu (Pengajuan / Pelaporan) dengan beberapa cara, karena bentuk menunya (link/tombol/teks) bisa berbeda.
 async function bukaMenuLomba(page: Page, menu: 'Pengajuan' | 'Pelaporan') {
@@ -89,33 +92,64 @@ async function pilihLomba(page: Page, statusDicari: string, menu: 'Pengajuan' | 
   await bukaMenuLomba(page, menu);
   await page.waitForLoadState('networkidle');
 
-  // Hanya kartu berstatus "statusDicari" yang dibuka, kartu lain diabaikan.
-  // Dicari di halaman 1, 2, 3, ... sampai ketemu (maks. 10 halaman).
-  const daftar = new URL(page.url()).pathname;
+  // 1) Pilih status lewat dropdown supaya yang tampil HANYA lomba berstatus itu.
+  //    (Tanpa filter, daftar diurut terbaru dulu, jadi lomba "Disetujui" bisa tertimbun jauh di halaman belakang.)
+  let terfilter = false;
+  const dd = page.locator('select').filter({ has: page.locator('option', { hasText: /semua status/i }) }).first();
+  if (await dd.waitFor({ state: 'visible', timeout: 8_000 }).then(() => true, () => false)) {
+    const opsi = (await dd.locator('option').allInnerTexts()).map((o) => o.trim());
+    const cocok = opsi.find((o) => kunci(o) === kunci(statusDicari));
+    expect(cocok, `❌ Opsi status "${statusDicari}" tidak ada di dropdown menu ${menu}. Opsi yang ada: ${opsi.join(', ')}`).toBeDefined();
+    await dd.selectOption({ label: cocok! });
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await page.waitForTimeout(1_000);
+    terfilter = true;
+    langkah(`🔽 Filter status "${cocok}" dipilih → ${page.url()}`);
+  } else {
+    langkah('⚠️ Dropdown status tidak ditemukan, mencari tanpa filter (hanya 10 halaman pertama)');
+  }
+
+  // 2) Ambil kartu pertama. Dengan filter: halaman 1 saja cukup (semua kartu sudah berstatus itu), halaman lain sebagai cadangan.
+  //    Tanpa filter: dicari di halaman 1..10 sampai ketemu kartu yang badge-nya persis statusDicari.
+  const awalUrl = page.url();
   let href: string | null = null;
   for (let hal = 1; hal <= 10 && !href; hal++) {
     if (hal > 1) {
-      await page.goto(`${daftar}?page=${hal}`);
-      await page.waitForLoadState('networkidle');
+      const u = new URL(awalUrl);
+      u.searchParams.set('page', String(hal));
+      await page.goto(u.toString());
+      await page.waitForLoadState('networkidle').catch(() => {});
     }
-    href = await page.evaluate((status) => {
+    href = await page.evaluate(({ status, terfilter }) => {
+      // Cara A: badge dengan teks persis = status, naik sampai ketemu kartu yang memuat TEPAT 1 link lomba
       const penanda = [...document.querySelectorAll('body *')]
         .filter((e) => e.children.length === 0 && (e.textContent || '').trim() === status)
-        // abaikan teks di dropdown filter / menu / tab
         .filter((e) => !e.closest('select, option, nav, aside, [role="tab"], [role="listbox"], [role="option"], [role="menu"]'));
       for (const el of penanda) {
-        // naik sampai ketemu kartu yang memuat TEPAT 1 link lomba (kartunya sendiri)
         let cur: HTMLElement | null = el as HTMLElement;
         while (cur && cur !== document.body) {
           const link = cur.matches('a[href*="/lomba/"]') ? [cur] : [...cur.querySelectorAll('a[href*="/lomba/"]')];
           if (link.length === 1) return (link[0] as HTMLAnchorElement).getAttribute('href');
-          if (link.length > 1) break; // sudah terlalu jauh naik (mencakup kartu lain)
+          if (link.length > 1) break;
           cur = cur.parentElement;
         }
       }
+      // Cara B (hanya bila daftar sudah difilter): link lomba pertama di area isi halaman
+      if (terfilter) {
+        const semua = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')]
+          .filter((a) => !a.closest('aside, nav, header'))
+          .map((a) => (a.getAttribute('href') || ''))
+          .filter((h) => /\/lomba\/\d+/.test(h.split('?')[0]));
+        return semua.find((h) => /\/lomba\/\d+\/?$/.test(h.split('?')[0])) ?? semua.find((h) => !/wizard/.test(h)) ?? null;
+      }
       return null;
-    }, statusDicari);
+    }, { status: statusDicari, terfilter });
     if (!href && hal === 1) langkah(`🔎 Belum ada kartu "${statusDicari}" di menu ${menu} halaman 1, lanjut halaman berikutnya`);
+    if (!href && terfilter && hal >= 3) break; // sudah difilter tapi 3 halaman kosong → tidak ada
+  }
+  if (!href) {
+    const cuplikan = (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300);
+    langkah(`📄 Isi halaman saat gagal: ${cuplikan}`);
   }
   expect(
     href,

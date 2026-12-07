@@ -20,6 +20,7 @@ export default defineConfig({
     // ---------- LOGIN (simpan sesi) ----------
     { name: 'setup-ditmawa',   testMatch: /auth\.setup\.ts/, grep: /TC-LOGIN-DIT/ },
     { name: 'setup-mahasiswa', testMatch: /auth\.setup\.ts/, grep: /TC-LOGIN-MHS/ },
+    { name: 'setup-dosen',     testMatch: /auth\.setup\.ts/, grep: /TC-LOGIN-DP/ },
 
     // ---------- PROJECT BIASA (tetap seperti semula) ----------
     {
@@ -33,6 +34,14 @@ export default defineConfig({
       testDir: './tests/mahasiswa',
       dependencies: ['setup-mahasiswa'],
       use: { storageState: '.auth/mahasiswa.json' },
+    },
+
+    {
+      name: 'dosen',
+      testDir: './tests/dosen',
+      testMatch: /.*\.spec\.ts/,
+      dependencies: ['setup-dosen'],
+      use: { storageState: '.auth/dosen.json' },
     },
 
     // ---------- END-TO-END (berurutan) ----------

@@ -305,14 +305,19 @@ async function keLangkah(page: Page, no: number, nama: string) {
   for (let i = 0; i < 6 - no; i++) await kembali.first().click();
 }
 
-// dari langkah mana pun, tekan Lanjut sampai halaman Review (tombol Kirim Pengajuan) tampil
+// dari langkah mana pun, tekan Lanjut sampai halaman Review (tombol Kirim Pengajuan) tampil.
+// Setiap putaran menunggu salah satu dari Kirim Pengajuan / Lanjut tampil, jadi tidak lagi menekan Lanjut
+// ketika halaman Review sebenarnya sedang dimuat (penyebab TC-MHS-REV-002 gagal sebelumnya).
 async function kembaliKeReview(page: Page) {
   const kirim = page.getByRole('button', { name: 'Kirim Pengajuan' });
-  for (let i = 0; i < 6 && !(await kirim.isVisible()); i++) {
-    await lanjut(page);
-    await page.waitForTimeout(700);
+  const berikut = page.getByRole('button', { name: 'Lanjut' });
+  for (let i = 0; i < 8; i++) {
+    await kirim.or(berikut).first().waitFor({ state: 'visible', timeout: 15_000 });
+    if (await kirim.isVisible()) return;
+    await berikut.first().click();
+    await page.waitForTimeout(800);
   }
-  await expect(kirim, '❌ Tidak bisa kembali ke halaman Review').toBeVisible();
+  await expect(kirim, '❌ Tidak bisa kembali ke halaman Review').toBeVisible({ timeout: 15_000 });
 }
 
 // ubah data di tahap sebelumnya, lalu kembali ke Review

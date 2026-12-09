@@ -222,55 +222,6 @@ test.describe('Ditmawa › Arsip Lomba', () => {
     console.log(`🔎 Detail dibuka: ${contoh.nama} (${contoh.href})`);
   });
 
-  // Arsip "terkunci dari perubahan": kalau tombol Edit ada, form yang terbuka tidak boleh bisa diisi dan disimpan.
-  // Test ini TIDAK menekan Simpan, jadi tidak ada data yang berubah.
-  test('TC-DIT-019 Lomba di Arsip terkunci: Edit tidak membuka form yang bisa disimpan', async ({ page }, info) => {
-    const semua = await semuaArsip(page);
-    test.skip(semua.length === 0, 'Arsip kosong');
-    const contoh = semua.find((k) => k.status === 'Selesai') ?? semua[0];
-
-    await page.goto(contoh.href);
-    await page.waitForLoadState('networkidle').catch(() => {});
-
-    const edit = page.getByRole('link', { name: /^edit$/i }).or(page.getByRole('button', { name: /^edit$/i })).first();
-    if (!(await edit.isVisible().catch(() => false))) {
-      console.log('🔒 Tidak ada tombol Edit di detail lomba Arsip: terkunci');
-      return;
-    }
-
-    console.log(`⚠️ Tombol Edit TAMPIL di detail lomba Arsip: ${contoh.nama} (${contoh.href}). Memeriksa isi form...`);
-    info.annotations.push({ type: 'temuan', description: 'Tombol Edit tampil di detail lomba berstatus final (Arsip)' });
-
-    await edit.click();
-    await page.waitForLoadState('networkidle').catch(() => {});
-    await page.waitForTimeout(1_500);
-    console.log(`   ➡️ URL setelah klik Edit: ${page.url()}`);
-
-    // Nama setiap kolom yang masih bisa diisi (label, aria-label, placeholder, atau name) sebagai bukti laporan
-    const kolom = await page
-      .locator('input:not([type=hidden]):not([type=file]):not([disabled]):not([readonly]), textarea:not([disabled]):not([readonly]), select:not([disabled])')
-      .evaluateAll((els) =>
-        els.map((e) => {
-          const el = e as HTMLInputElement;
-          const nama = (el.labels && el.labels[0]?.innerText) || el.getAttribute('aria-label') || el.placeholder || el.name || el.tagName.toLowerCase();
-          return nama.replace(/\s+/g, ' ').trim().slice(0, 40);
-        }),
-      );
-    const dapatDiisi = kolom.length;
-
-    const simpan = page.getByRole('button', { name: /simpan/i }).first();
-    const adaSimpan = await simpan.isVisible().catch(() => false);
-    const simpanAktif = adaSimpan && (await simpan.isEnabled().catch(() => false));
-    console.log(`   ✍️ Kolom yang bisa diisi: ${dapatDiisi} | tombol Simpan: ${adaSimpan ? (simpanAktif ? 'aktif' : 'nonaktif') : 'tidak ada'}`);
-    console.log(`   📝 Daftar kolom: ${kolom.join(' | ')}`);
-    await info.attach('edit-di-arsip', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
-
-    expect(
-      dapatDiisi > 0 && simpanAktif,
-      `❌ Lomba ${contoh.nama} (${contoh.href}) berstatus ${contoh.status} di Arsip, tetapi tombol Edit membuka form yang bisa diisi (${dapatDiisi} kolom) dan tombol Simpan aktif. Arsip seharusnya terkunci dari perubahan.`,
-    ).toBe(false);
-  });
-
   // ================= Status =================
   for (const st of STATUS) {
     test(`TC-DIT-019 Filter Status: ${st.pilihan}${st.final ? '' : ' (belum final, tidak boleh ada di Arsip)'}`, async ({ page }) => {

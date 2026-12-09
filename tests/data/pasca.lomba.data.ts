@@ -16,7 +16,7 @@ export const LAPORAN_FINAL = {
   hasil: 'Juara 1',
   link: 'https://www.instagram.com/p/contoh-pengumuman-juara',
 };
-// TC-MHS-006 — Update Pasca Lomba (Disetujui → Menunggu Laporan Hasil)
+// TC-MHS-PASCA-01 — Update Pasca Lomba (Disetujui → Menunggu Laporan Hasil)
 export const PASCA = {
   tanggalFinal: hariIni(),
   tanggalDispen: hariIni(),
@@ -25,7 +25,7 @@ export const PASCA = {
   dispensasi: 'Ya',
 };
 
-// TC-MHS-007 — Laporan Hasil (Menunggu Laporan Hasil → Menunggu Finalisasi)
+// TC-MHS-PASCA-02 — Laporan Hasil (Menunggu Laporan Hasil → Menunggu Finalisasi)
 export const LAPORAN = {
   juara: 'Juara 1', // harus persis sama dengan teks tombol: Juara 1/2/3, Harapan 1/2/3, Tidak Juara
   link: 'https://www.instagram.com/p/contoh-pengumuman-juara',

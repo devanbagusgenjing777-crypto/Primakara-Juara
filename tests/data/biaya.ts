@@ -13,5 +13,5 @@ export type TagihanBiaya = {
 // Isi lomba yang mau diubah di sini. Tiap baris menjadi satu test.
 // Yang diedit adalah baris pertama hasil pencarian yang statusnya MASIH berbeda dari tujuan.
 export const daftarBiaya: TagihanBiaya[] = [
-  { id: 'TC-DIT-031', nama: 'VIBE CODE NASIONAL 2026', status: 'Dibayar', bukti: buktiBayar },
+  { id: 'TC-DIT-024-EDIT', nama: 'VIBE CODE NASIONAL 2026', status: 'Dibayar', bukti: buktiBayar },
 ];

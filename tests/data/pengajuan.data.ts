@@ -54,12 +54,12 @@ export type Pengajuan = {
 };
 
 const dasar: Pengajuan = {
-  id: 'TC-MHS-001',
+  id: 'TC-MHS-PGJ-001',
   judul: 'Pengajuan valid (data dasar)',
   nama: 'LOMBA INTUISI PRIMAKARA 2026',
   jenis: 'UI/UX Design',
   penyelenggara: 'Primakara University',
-  link: 'https://primakara.ac.id/',
+  link: 'makanenak.com',
   poster: 'tests/files/logo-primakara.jpg',
   bersamaTeman: false,
   hariDaftar: 0,
@@ -89,10 +89,10 @@ const tigaAnggota = [
 
 export const kasus: Pengajuan[] = [
   dasar,
-  { ...dasar, id: 'TC-MHS-002', judul: 'Lomba nasional tanpa dosen', tingkat: 'Nasional', dosen: false },
-  { ...dasar, id: 'TC-MHS-003', judul: 'Lomba online', pelaksanaan: 'Online', lokasi: 'Luar Bali' },
-  { ...dasar, id: 'TC-MHS-004', judul: 'Tanpa surat dispensasi', dispensasi: false },
-  { ...dasar, id: 'TC-MHS-005', judul: 'Nama lomba kosong ditolak', nama: '', hasil: 'gagal' },
+  { ...dasar, id: 'TC-MHS-PGJ-002', judul: 'Lomba nasional tanpa dosen', tingkat: 'Nasional', dosen: false },
+  { ...dasar, id: 'TC-MHS-PGJ-003', judul: 'Lomba online', pelaksanaan: 'Online', lokasi: 'Luar Bali' },
+  { ...dasar, id: 'TC-MHS-PGJ-004', judul: 'Tanpa surat dispensasi', dispensasi: false },
+  { ...dasar, id: 'TC-MHS-PGJ-005', judul: 'Nama lomba kosong ditolak', nama: '', hasil: 'gagal' },
 
   // Pengajuan dengan anggota tim (menyalin data dasar, hanya menambah anggota)
   {

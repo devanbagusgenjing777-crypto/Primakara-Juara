@@ -1,7 +1,7 @@
 // =====================================================================
 // MAHASISWA — Update Pasca Lomba + Kirim Laporan Hasil
-//   TC-MHS-006 : Disetujui              → Menunggu Laporan Hasil
-//   TC-MHS-007 : Menunggu Laporan Hasil → Menunggu Finalisasi
+//   TC-MHS-PASCA-01 : Disetujui              → Menunggu Laporan Hasil
+//   TC-MHS-PASCA-02 : Menunggu Laporan Hasil → Menunggu Finalisasi
 // Tujuan: membuat data untuk kartu "Menunggu Finalisasi" & "Lomba Aktif"
 //         di Dashboard Ditmawa.
 // Jalankan : npx playwright test tests/mahasiswa/pasca.lomba.spec.ts --project=mahasiswa --headed
@@ -153,15 +153,15 @@ async function pilihLomba(page: Page, statusDicari: string, menu: 'Pengajuan' | 
   }
   expect(
     href,
-    `❌ Tidak ada lomba berstatus "${statusDicari}" di menu ${menu}. Jalankan TC-MHS-006 dulu (atau setujui lewat Ditmawa), atau isi LOMBA_ID di .env.`,
+    `❌ Tidak ada lomba berstatus "${statusDicari}" di menu ${menu}. Jalankan TC-MHS-PASCA-01 dulu (atau setujui lewat Ditmawa), atau isi LOMBA_ID di .env.`,
   ).toBeTruthy();
   urlLomba = new URL(href!, page.url()).pathname;
   langkah(`Lomba terpilih: ${urlLomba}`);
 }
 
 // =====================================================================
-test('TC-MHS-006 — Update Pasca Lomba → Menunggu Laporan Hasil', async ({ page }) => {
-  mulai('TC-MHS-006', 'Update Pasca Lomba');
+test('TC-MHS-PASCA-01 — Update Pasca Lomba → Menunggu Laporan Hasil', async ({ page }) => {
+  mulai('TC-MHS-PASCA-01', 'Update Pasca Lomba');
   await pilihLomba(page, 'Disetujui', 'Pengajuan');
   await page.goto(urlLomba);
 
@@ -198,13 +198,13 @@ test('TC-MHS-006 — Update Pasca Lomba → Menunggu Laporan Hasil', async ({ pa
     '❌ Status tidak berubah menjadi "Menunggu Laporan Hasil"',
   ).toBeVisible();
   simpanLomba(urlLomba, 'Menunggu Laporan Hasil');
-  sukses('TC-MHS-006', `${urlLomba} → status: Menunggu Laporan Hasil`);
+  sukses('TC-MHS-PASCA-01', `${urlLomba} → status: Menunggu Laporan Hasil`);
 });
 
 // =====================================================================
 // =====================================================================
-test('TC-MHS-007 — Laporan Hasil Final → Menunggu Finalisasi', async ({ page }) => {
-  mulai('TC-MHS-007', 'Kirim Laporan Hasil Final');
+test('TC-MHS-PASCA-02 — Laporan Hasil Final → Menunggu Finalisasi', async ({ page }) => {
+  mulai('TC-MHS-PASCA-02', 'Kirim Laporan Hasil Final');
   await pilihLomba(page, 'Menunggu Laporan Hasil', 'Pelaporan');
   await page.goto(urlLomba);
 
@@ -249,5 +249,5 @@ test('TC-MHS-007 — Laporan Hasil Final → Menunggu Finalisasi', async ({ page
   ).toBeVisible();
   // alamat mahasiswa: /lomba/70 → alamat Ditmawa: /kemahasiswaan/lomba/70
   simpanLomba(urlLomba, 'Menunggu Finalisasi');
-  sukses('TC-MHS-007', `${urlLomba} → status: Menunggu Finalisasi (tinggal difinalisasi Ditmawa)`);
+  sukses('TC-MHS-PASCA-02', `${urlLomba} → status: Menunggu Finalisasi (tinggal difinalisasi Ditmawa)`);
 });

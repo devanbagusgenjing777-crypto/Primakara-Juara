@@ -70,7 +70,7 @@ test(`${ID} — Ditmawa menandai lomba selesai (masuk Arsip)`, async ({ page }) 
       }
       return null;
     }, STATUS_AWAL);
-    test.skip(!href, `Tidak ada lomba berstatus "${STATUS_AWAL}". Jalankan dulu pasca.lomba.spec.ts (TC-MHS-007).`);
+    test.skip(!href, `Tidak ada lomba berstatus "${STATUS_AWAL}". Jalankan dulu pasca.lomba.spec.ts (TC-MHS-PASCA-02).`);
     urlDetail = new URL(href!, page.url()).pathname;
   }
   langkah(`🎯 Lomba terpilih: ${urlDetail}`);

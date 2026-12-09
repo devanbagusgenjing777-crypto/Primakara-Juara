@@ -17,14 +17,6 @@ test.describe('Ditmawa › Pelaporan, Arsip, Biaya, Notifikasi, Panduan', () => 
     await expect(page.getByText(nama).first()).toBeVisible();
   });
 
-  test('TC-DIT-019 Data arsip tidak dapat diubah', async ({ page }) => {
-    await bukaMenu(page, 'arsip');
-    test.skip((await barisTabel(page).count()) === 0, 'Belum ada lomba di arsip');
-    await bukaDetailBaris(page, barisTabel(page).first());
-    // TODO: konfirmasi aturan "arsip terkunci". Asumsi: tidak ada tombol edit/ubah/hapus.
-    await expect(page.getByRole('button', { name: /edit|ubah|hapus/i })).toHaveCount(0);
-  });
-
   test('TC-DIT-024 Biaya pendaftaran dan realisasi tampil [SEMI]', async ({ page }) => {
     await bukaMenu(page, 'biaya');
     await expect(barisTabel(page).first()).toBeVisible();

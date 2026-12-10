@@ -38,8 +38,8 @@ export const dataKatalog = {
     linkDetail: 'https://example.com/lomba-qa',
     poster: posterLomba,
     // Dropdown native <select>: isi dengan teks opsi persis seperti di UI
-    kategori: 'Akademik',
-    tingkat: 'Internasional',
+    kategori: 'Non-Akademik',
+    tingkat: 'Lokal',
     pendaftaranDibuka: tanggal(0),        // wajib
     pendaftaranDitutup: tanggal(30),      // wajib
     tanggalPelaksanaan: tanggal(60),

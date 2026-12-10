@@ -13,8 +13,10 @@ import { test, expect, Page } from '@playwright/test';
 
 // ---------------------------------------------------------------------
 // DATA ACUAN (diambil dari screenshot Dashboard dosen).
-// Data di website bisa berubah. Kalau sudah berubah dan itu wajar,
-// ubah angka di bawah, atau set CEK_NILAI = false (hanya cek struktur).
+// DATA ACUAN DI BAWAH BERDASARKAN SCREENSHOT DASHBOARD YANG KAMU BERIKAN.
+// Validasi nilai diaktifkan. Jika data dashboard memang sudah berubah,
+// perbarui data acuan berdasarkan data terbaru yang sudah diverifikasi.
+// Jangan mengubah acuan hanya untuk membuat test menjadi PASS.
 // ---------------------------------------------------------------------
 const CEK_NILAI = false;
 

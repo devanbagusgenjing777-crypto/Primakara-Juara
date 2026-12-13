@@ -313,7 +313,7 @@ test.describe('Mahasiswa › Lomba › Pengajuan › Hapus Draft', () => {
   });
 
   // ================= TC-MHS-051 =================
-  test('TC-MHS-051 Pengajuan yang sudah dikirim tidak punya aksi hapus Draft', async ({ page }) => {
+  test('TC-MHS-051 Pengajuan yang sudah dikirim tidak dapat dihapus lewat aksi khusus Draft', async ({ page }) => {
     await bukaPengajuan(page);
     const semua = await bacaSemua(page, page.url());
 
@@ -321,6 +321,7 @@ test.describe('Mahasiswa › Lomba › Pengajuan › Hapus Draft', () => {
     for (const k of semua) sebaran[k.status] = (sebaran[k.status] || 0) + 1;
     console.log(`📊 ${semua.length} pengajuan | sebaran status: ${JSON.stringify(sebaran)}`);
 
+    // 1. Pastikan seluruh pengajuan terkirim (non-Draft) tidak punya tombol hapus di kartu daftar
     const terkirim = semua.filter((k) => k.status !== 'Draft');
     expect(terkirim.length, 'Tidak ada pengajuan yang sudah dikirim untuk diperiksa').toBeGreaterThan(0);
 
@@ -328,7 +329,33 @@ test.describe('Mahasiswa › Lomba › Pengajuan › Hapus Draft', () => {
     console.log(`🔒 Pengajuan terkirim dengan tombol aksi: ${berAksi.length} dari ${terkirim.length}`);
     expect(berAksi, '❌ Ada pengajuan yang sudah dikirim tetapi punya tombol aksi (hapus) seperti Draft').toEqual([]);
 
-    // Pembanding: Draft memang punya tombol hapus
+    // 2. Fokus khusus status "Diajukan": cek kartu dan buka halaman detailnya
+    const diajukan = semua.filter((k) => k.status === 'Diajukan');
+    console.log(`📨 Pengajuan berstatus "Diajukan": ${diajukan.length}`);
+    if (diajukan.length > 0) {
+      const contoh = diajukan[0];
+      expect(
+        contoh.adaTombol,
+        `❌ Kartu pengajuan "Diajukan" #${contoh.id} (${contoh.nama}) masih memiliki tombol aksi`,
+      ).toBe(false);
+
+      await page.goto(`/lomba/${contoh.id}`);
+      await page.waitForLoadState('networkidle').catch(() => {});
+
+      const tombolHapusDetail = page
+        .getByRole('button', { name: /hapus|delete/i })
+        .or(page.getByRole('link', { name: /hapus|delete/i }));
+      const jumlahHapusDetail = await tombolHapusDetail.count();
+      console.log(`   🔎 Detail #${contoh.id} (${contoh.nama}): tombol/link hapus = ${jumlahHapusDetail}`);
+      expect(
+        jumlahHapusDetail,
+        `❌ Halaman detail pengajuan "Diajukan" #${contoh.id} masih menampilkan aksi Hapus`,
+      ).toBe(0);
+    } else {
+      console.log('   ℹ️ Belum ada pengajuan berstatus "Diajukan", pengecekan detail dilewati');
+    }
+
+    // 3. Pembanding: Draft memang punya tombol hapus
     const draft = semua.filter((k) => k.status === 'Draft');
     console.log(`🗑️ Draft dengan tombol hapus: ${draft.filter((k) => k.adaTombol).length} dari ${draft.length}`);
     expect.soft(draft.filter((k) => !k.adaTombol).map((k) => `#${k.id} ${k.nama}`), '❌ Ada Draft tanpa tombol hapus').toEqual([]);

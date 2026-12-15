@@ -35,7 +35,6 @@ export default defineConfig({
       dependencies: ['setup-mahasiswa'],
       use: { storageState: '.auth/mahasiswa.json' },
     },
-
     {
       name: 'dosen',
       testDir: './tests/dosen',
@@ -44,7 +43,7 @@ export default defineConfig({
       use: { storageState: '.auth/dosen.json' },
     },
 
-    // ---------- END-TO-END (berurutan) ----------
+    // ---------- END-TO-END (berurutan 3 role) ----------
     {
       name: 'e2e-1-pengajuan',
       testMatch: /mahasiswa[\\/]pengajuan\.lomba\.spec\.ts/i,
@@ -58,15 +57,21 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], storageState: '.auth/ditmawa.json' },
     },
     {
-      name: 'e2e-3-pasca-laporan',
+      name: 'e2e-3-dosen',
+      testMatch: /dosen[\\/]e2e-dosen\.spec\.ts/i,
+      dependencies: ['e2e-2-persetujuan', 'setup-dosen'],
+      use: { ...devices['Desktop Chrome'], storageState: '.auth/dosen.json' },
+    },
+    {
+      name: 'e2e-4-pasca-laporan',
       testMatch: /mahasiswa[\\/]pasca\.lomba\.spec\.ts/i,
-      dependencies: ['e2e-2-persetujuan'],
+      dependencies: ['e2e-3-dosen'],
       use: { ...devices['Desktop Chrome'], storageState: '.auth/mahasiswa.json' },
     },
     {
-      name: 'e2e-4-finalisasi',
+      name: 'e2e-5-finalisasi',
       testMatch: /ditmawa[\\/]finalisasi\.spec\.ts/i,
-      dependencies: ['e2e-3-pasca-laporan'],
+      dependencies: ['e2e-4-pasca-laporan'],
       use: { ...devices['Desktop Chrome'], storageState: '.auth/ditmawa.json' },
     },
   ],

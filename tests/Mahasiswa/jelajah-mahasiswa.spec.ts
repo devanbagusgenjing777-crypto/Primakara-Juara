@@ -10,14 +10,8 @@ const POLA_KATEGORI = /^(akademik|non-?\s?akademik)$/i;
 const POLA_TINGKAT = /^(internasional|nasional|lokal)$/i;
 const POLA_STATUS = /^(dibuka|ditutup|segera|berakhir|akan dibuka)/i;
 
-// huruf kecil tanpa spasi/tanda baca: "Non-Akademik" = "non-akademik" = "Non Akademik"
 const kunci = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-// ---------------------------------------------------------------
-// Helper
-// ---------------------------------------------------------------
-
-// Kartu lomba = link ke /katalog/{id}. Dibaca: nama, kategori, tingkat (dari badge di kartu).
 async function bacaKartu(page: Page): Promise<Kartu[]> {
   const mentah = await page.evaluate(() =>
     Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]'))
@@ -41,7 +35,6 @@ async function bacaKartu(page: Page): Promise<Kartu[]> {
   return [...peta.values()];
 }
 
-// Tunggu daftar selesai dimuat ulang: jumlah kartu sama dua kali berturut-turut
 async function tungguStabil(page: Page) {
   await page.waitForLoadState('networkidle').catch(() => {});
   let sebelumnya = -1;
@@ -53,7 +46,6 @@ async function tungguStabil(page: Page) {
   }
 }
 
-// Semua kartu hasil filter/pencarian saat ini, lintas halaman (?page=). Berhenti kalau halaman tidak memberi kartu baru.
 async function ambilSemua(page: Page): Promise<Kartu[]> {
   const awal = page.url();
   const tampil = (await bacaKartu(page)).length;
@@ -67,7 +59,6 @@ async function ambilSemua(page: Page): Promise<Kartu[]> {
     await tungguStabil(page);
     const kartu = await bacaKartu(page);
 
-    // Pengaman: halaman 1 harus sama dengan tampilan sebelumnya, kalau beda filter tidak ikut tersimpan di URL
     if (p === 1 && kartu.length !== tampil) {
       throw new Error(`Filter/pencarian tidak ada di URL (${awal}): halaman 1 berisi ${kartu.length}, tampilan tadi ${tampil}`);
     }
@@ -83,7 +74,6 @@ async function ambilSemua(page: Page): Promise<Kartu[]> {
   return [...peta.values()];
 }
 
-// Daftar lengkap tanpa filter, dibaca sekali lalu dipakai ulang (data tidak berubah selama run)
 let cacheSemua: Kartu[] | null = null;
 async function semuaLomba(page: Page): Promise<Kartu[]> {
   if (!cacheSemua) cacheSemua = await ambilSemua(page);
@@ -97,11 +87,9 @@ async function bukaJelajah(page: Page) {
   await tungguStabil(page);
 }
 
-// Dropdown dikenali lewat opsi default-nya ("Semua Kategori" / "Semua Tingkat")
 const dropdown = (page: Page, semua: string) =>
   page.locator('select').filter({ has: page.locator('option', { hasText: semua }) }).first();
 
-// Pilih opsi dengan pencocokan longgar (huruf besar/kecil dan tanda hubung diabaikan)
 async function pilihFilter(page: Page, semua: string, pilihan: string) {
   const dd = dropdown(page, semua);
   await expect(dd, `❌ Dropdown "${semua}" tidak ditemukan`).toBeVisible();
@@ -110,7 +98,7 @@ async function pilihFilter(page: Page, semua: string, pilihan: string) {
   expect(cocok, `❌ Opsi "${pilihan}" tidak ada di dropdown "${semua}". Opsi yang ada: ${opsi.join(', ')}`).toBeDefined();
   await dd.selectOption({ label: cocok! });
   await expect(dd.locator('option:checked')).toHaveText(cocok!);
-  await page.waitForTimeout(500); // beri jeda supaya daftar mulai dimuat ulang
+  await page.waitForTimeout(500);
   await tungguStabil(page);
 }
 
@@ -120,7 +108,7 @@ const filterTingkat = (page: Page, v: string) => pilihFilter(page, 'Semua Tingka
 async function cariLomba(page: Page, kata: string) {
   const kolom = page.getByPlaceholder(/cari nama lomba/i);
   await kolom.fill(kata);
-  await kolom.press('Enter'); // tidak masalah kalau pencarian sudah otomatis saat mengetik
+  await kolom.press('Enter');
   await page.waitForTimeout(800);
   await tungguStabil(page);
 }
@@ -134,14 +122,12 @@ const himpunan = (kartu: Kartu[]) => new Set(kartu.map((k) => k.href));
 const irisan = (a: Set<string>, b: Set<string>) => [...a].filter((x) => b.has(x));
 const memuat = (k: Kartu, kata: string) => kunci(k.teks).includes(kunci(kata));
 
-// Semua kartu harus sesuai filter; kartu yang tidak sesuai dilaporkan lengkap dengan namanya
 function kartuTidakSesuai(kartu: Kartu[], kategori?: string, tingkat?: string): string[] {
   return kartu
     .filter((k) => (kategori && kunci(k.kategori) !== kunci(kategori)) || (tingkat && kunci(k.tingkat) !== kunci(tingkat)))
     .map((k) => `${k.nama} [kategori: ${k.kategori || '-'}, tingkat: ${k.tingkat || '-'}]`);
 }
 
-// Tampilan: elemen interaktif yang saling menimpa, teks terpotong, dan elemen keluar layar
 async function periksaTataLetak(page: Page) {
   const kotak = await page.evaluate(() =>
     Array.from(document.querySelectorAll<HTMLElement>('button, input, textarea, select, a[href]'))
@@ -189,10 +175,6 @@ async function periksaTataLetak(page: Page) {
   return { tumpang, terpotong };
 }
 
-// ---------------------------------------------------------------
-// Test
-// ---------------------------------------------------------------
-
 test.describe('Mahasiswa › Jelajah', () => {
   test.setTimeout(5 * 60_000);
 
@@ -200,7 +182,6 @@ test.describe('Mahasiswa › Jelajah', () => {
     await bukaJelajah(page);
   });
 
-  // ================= TC-MHS-046 dan TC-MHS-047: isi daftar =================
   test('TC-MHS-046 TC-MHS-047 Daftar Jelajah menampilkan lomba dengan kategori dan tingkat yang dikenal', async ({ page }) => {
     const semua = await semuaLomba(page);
     const sebaranTingkat: Record<string, number> = {};
@@ -227,7 +208,6 @@ test.describe('Mahasiswa › Jelajah', () => {
     expect.soft(t, '❌ Opsi "Semua Tingkat" tidak ada').toContain('semuatingkat');
   });
 
-  // ================= TC-MHS-046: tingkat =================
   for (const t of TINGKAT) {
     test(`TC-MHS-046 Filter Tingkat: ${t}`, async ({ page }) => {
       const total = (await semuaLomba(page)).length;
@@ -262,7 +242,6 @@ test.describe('Mahasiswa › Jelajah', () => {
     expect.soft(jumlah, `Internasional + Nasional + Lokal (${jumlah}) harus sama dengan total (${total.size})`).toBe(total.size);
   });
 
-  // ================= TC-MHS-047: kategori =================
   for (const k of KATEGORI) {
     test(`TC-MHS-047 Filter Kategori: ${k}`, async ({ page }) => {
       const total = (await semuaLomba(page)).length;
@@ -297,7 +276,6 @@ test.describe('Mahasiswa › Jelajah', () => {
     expect.soft(jumlah, `Akademik + Non-Akademik (${jumlah}) harus sama dengan total (${total.size})`).toBe(total.size);
   });
 
-  // ================= Kombinasi =================
   test('TC-MHS-046 TC-MHS-047 Kombinasi Kategori + Tingkat sama dengan irisan kedua filter', async ({ page }) => {
     const total = himpunan(await semuaLomba(page));
     const satuan = async (pilih: typeof filterKategori, nilai: string) => {
@@ -349,30 +327,32 @@ test.describe('Mahasiswa › Jelajah', () => {
     expect(await hrefDi(null, tingkatLain), `❌ "${contoh.nama}" muncul di filter tingkat ${tingkatLain}`).not.toContain(contoh.href);
   });
 
-  // ================= Pencarian =================
-  for (const c of PENCARIAN) {
-    test(`TC-MHS-046 Pencarian: ${c.judul} ("${c.kata}")`, async ({ page }) => {
-      const semua = await semuaLomba(page);
-      const harapan = semua.filter((k) => memuat(k, c.kata));
-      test.skip(harapan.length === 0, `Tidak ada lomba yang memuat "${c.kata}" di Jelajah, ganti kata kunci di data`);
+  // ================= Pencarian (Ada & Tidak Ada, Tanpa Skip) =================
+  test('TC-MHS-046 Pencarian data lomba yang ada menampilkan hasil sesuai', async ({ page }) => {
+    const semua = await semuaLomba(page);
+    expect(semua.length, 'Jelajah kosong, tidak ada data lomba yang bisa dicari').toBeGreaterThan(0);
 
-      await cariLomba(page, c.kata);
-      await pastikanTidakError(page);
-      const hasil = await ambilSemua(page);
-      console.log(`🔎 "${c.kata}": ${hasil.length} hasil, diharapkan minimal ${harapan.length}`);
+    const target = semua[0];
+    const kata = (target.nama || target.teks).split(/\s+/).filter(Boolean).slice(0, 2).join(' ').toLowerCase();
+    const harapan = semua.filter((k) => memuat(k, kata));
 
-      const hrefHasil = himpunan(hasil);
-      expect(harapan.filter((k) => !hrefHasil.has(k.href)).map((k) => k.nama), `❌ Lomba yang memuat "${c.kata}" tidak muncul di hasil pencarian`).toEqual([]);
-      expect.soft(hasil.filter((k) => !memuat(k, c.kata)).map((k) => k.nama), `❌ Hasil pencarian "${c.kata}" memuat lomba yang tidak mengandung kata itu di kartu`).toEqual([]);
-    });
-  }
+    await cariLomba(page, kata);
+    await pastikanTidakError(page);
+    const hasil = await ambilSemua(page);
+    console.log(`🔎 Pencarian ada "${kata}": ${hasil.length} hasil (diharapkan minimal ${harapan.length})`);
 
-  test('TC-MHS-046 Pencarian tanpa hasil menampilkan daftar kosong tanpa error', async ({ page }) => {
-    await cariLomba(page, KATA_TIDAK_ADA);
+    const hrefHasil = himpunan(hasil);
+    expect(harapan.filter((k) => !hrefHasil.has(k.href)).map((k) => k.nama), `❌ Lomba yang memuat "${kata}" tidak muncul`).toEqual([]);
+    expect.soft(hasil.filter((k) => !memuat(k, kata)).map((k) => k.nama), `❌ Hasil memuat lomba yang tidak cocok dengan "${kata}"`).toEqual([]);
+  });
+
+  test('TC-MHS-046 Pencarian data lomba yang tidak ada menampilkan daftar kosong tanpa error', async ({ page }) => {
+    const kataTidakAda = KATA_TIDAK_ADA || `zzxx-tidak-ada-${Date.now()}`;
+    await cariLomba(page, kataTidakAda);
     await pastikanTidakError(page);
 
     const kartu = await bacaKartu(page);
-    console.log(`🔎 "${KATA_TIDAK_ADA}": ${kartu.length} hasil`);
+    console.log(`🔎 Pencarian tidak ada "${kataTidakAda}": ${kartu.length} hasil`);
     expect(kartu.map((k) => k.nama), '❌ Kata yang tidak ada seharusnya tidak menghasilkan lomba').toEqual([]);
     const pesan = await page.getByText(/tidak ada|belum ada|tidak ditemukan|kosong/i).first().isVisible().catch(() => false);
     console.log(`   ${pesan ? '✅' : 'ℹ️'} Pesan daftar kosong ${pesan ? 'tampil' : 'tidak terdeteksi'}`);
@@ -395,7 +375,6 @@ test.describe('Mahasiswa › Jelajah', () => {
     expect.soft(himpunan(hasil).has(contoh!.href), `❌ Lomba "${contoh!.nama}" seharusnya ikut muncul`).toBe(true);
   });
 
-  // ================= Detail lomba =================
   test('TC-MHS-046 Kartu lomba dapat dibuka dan menampilkan detail lomba', async ({ page }) => {
     const semua = await semuaLomba(page);
     test.skip(semua.length === 0, 'Jelajah kosong');
@@ -412,13 +391,13 @@ test.describe('Mahasiswa › Jelajah', () => {
     ).toBe(true);
   });
 
-  // ================= Reset =================
   test('TC-MHS-046 Mengembalikan filter dan pencarian ke awal menampilkan semua lomba lagi', async ({ page }) => {
     const total = (await semuaLomba(page)).length;
+    const kataUji = PENCARIAN[0]?.kata || 'lomba';
 
     await filterKategori(page, KATEGORI[0]);
     await filterTingkat(page, TINGKAT[0]);
-    await cariLomba(page, PENCARIAN[0].kata);
+    await cariLomba(page, kataUji);
 
     await pilihFilter(page, 'Semua Kategori', 'Semua Kategori');
     await pilihFilter(page, 'Semua Tingkat', 'Semua Tingkat');
@@ -429,11 +408,9 @@ test.describe('Mahasiswa › Jelajah', () => {
     expect(setelah, 'Jumlah lomba setelah reset harus sama dengan total awal').toBe(total);
   });
 
-  // ================= TC-MHS-048: tampilan =================
   test('TC-MHS-048 Tampilan halaman Jelajah: komponen tampil, tidak bertumpuk, tidak terpotong', async ({ page }, info) => {
     await tungguStabil(page);
 
-    // 1. Komponen halaman
     const komponen: [string, Locator][] = [
       ['Judul "Jelajah Lomba"', page.getByRole('heading', { name: /jelajah lomba/i })],
       ['Kolom cari nama lomba atau penyelenggara', page.getByPlaceholder(/cari nama lomba/i)],
@@ -448,7 +425,6 @@ test.describe('Mahasiswa › Jelajah', () => {
       expect.soft(tampil, `❌ Komponen tidak tampil: ${nama}`).toBe(true);
     }
 
-    // 2. Isi tiap kartu: nama, kategori, tingkat, info pendaftaran
     const kartu = await bacaKartu(page);
     console.log(`   ℹ️ Kartu lomba yang tampil di halaman ini: ${kartu.length}`);
     expect.soft(kartu.length, '❌ Tidak ada kartu lomba yang tampil').toBeGreaterThan(0);
@@ -463,7 +439,6 @@ test.describe('Mahasiswa › Jelajah', () => {
       expect.soft(kurang, `❌ Kartu "${k.nama || k.href}" tidak lengkap`).toEqual([]);
     }
 
-    // 3. Gambar poster yang gagal dimuat dicatat sebagai informasi (sering berasal dari data uji, bukan kerusakan halaman)
     const gambarRusak = await page.evaluate(() =>
       Array.from(document.images).filter((i) => i.complete && i.naturalWidth === 0).map((i) => (i.alt || i.src).slice(0, 60)),
     );
@@ -472,14 +447,12 @@ test.describe('Mahasiswa › Jelajah', () => {
       info.annotations.push({ type: 'gambar-rusak', description: `${gambarRusak.length} gambar poster gagal dimuat: ${gambarRusak.join(' | ')}` });
     }
 
-    // 4. Tidak bertumpuk dan tidak terpotong
     const { tumpang, terpotong } = await periksaTataLetak(page);
     console.log(`   ${tumpang.length ? '❌' : '✅'} Tidak ada elemen yang bertumpuk${tumpang.length ? `: ${tumpang.join('; ')}` : ''}`);
     console.log(`   ${terpotong.length ? '❌' : '✅'} Tidak ada teks terpotong / keluar layar${terpotong.length ? `: ${terpotong.join('; ')}` : ''}`);
     expect.soft(tumpang, '❌ Ada elemen yang saling menimpa').toEqual([]);
     expect.soft(terpotong, '❌ Ada teks terpotong atau elemen keluar layar').toEqual([]);
 
-    // 5. Bukti untuk penilaian manual (rapi dan jelas dinilai penguji)
     await info.attach('tampilan-jelajah-mahasiswa', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   });
 });

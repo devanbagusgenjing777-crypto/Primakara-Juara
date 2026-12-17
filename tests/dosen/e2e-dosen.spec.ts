@@ -22,7 +22,7 @@ test.describe('E2E Dosen Pembina › Pantau Bimbingan & Surat Tugas', () => {
     const idLomba = catatan!.url.match(/\/lomba\/(\d+)/)?.[1];
     expect(idLomba, `❌ ID lomba tidak ditemukan pada catatan: ${catatan!.url}`).toBeTruthy();
     langkah(`🔗 Target lomba E2E: #${idLomba} (status catatan: ${catatan!.status})`);
-
+    expect(catatan!.status, `❌ Lomba #${idLomba} berstatus "${catatan!.status}". Jalankan persetujuan Ditmawa (e2e-2) dulu sampai statusnya Disetujui`).toBe('Disetujui');
     // 2. Buka Dashboard Dosen lalu masuk ke menu Lomba
     await page.goto('/dashboard');
     await page.waitForLoadState('networkidle').catch(() => {});
@@ -44,9 +44,7 @@ test.describe('E2E Dosen Pembina › Pantau Bimbingan & Surat Tugas', () => {
       .filter({ has: page.locator('option', { hasText: /semua status/i }) })
       .first();
     if (await ddStatus.isVisible({ timeout: 3_000 }).catch(() => false)) {
-      const opsiDisetujui = (await ddStatus.locator('option').allInnerTexts())
-        .map((o) => o.trim())
-        .find((o) => /^disetujui$/i.test(o));
+      const opsiDisetujui = (await ddStatus.locator('option').allInnerTexts()).map((o) => o.trim()).find((o) => /^disetujui$/i.test(o));
       if (opsiDisetujui) {
         await ddStatus.selectOption({ label: opsiDisetujui });
         await page.waitForLoadState('networkidle').catch(() => {});

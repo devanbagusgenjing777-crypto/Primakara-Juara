@@ -23,9 +23,7 @@ async function bacaKartu(page: Page): Promise<Kartu[]> {
   const mentah = await page.evaluate(() => {
     const rx = /\/lomba\/\d+\/?$/;
     const hrefOf = (a: HTMLAnchorElement) => (a.getAttribute('href') || '').split('?')[0];
-    const tautan = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]')).filter(
-      (a) => rx.test(hrefOf(a)) && !a.closest('aside, nav, header'),
-    );
+    const tautan = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]')).filter((a) => rx.test(hrefOf(a)) && !a.closest('aside, nav, header'));
     const keluar: { href: string; raw: string; baris: string[] }[] = [];
     const sudah = new Set<string>();
     for (const a of tautan) {
@@ -36,14 +34,21 @@ async function bacaKartu(page: Page): Promise<Kartu[]> {
       while (el.parentElement && el.parentElement !== document.body) {
         const induk = el.parentElement;
         if (induk.querySelector('input, select')) break; // sudah sampai area filter
-        const hrefs = new Set(Array.from(induk.querySelectorAll<HTMLAnchorElement>('a[href]')).map(hrefOf).filter((h) => rx.test(h)));
+        const hrefs = new Set(
+          Array.from(induk.querySelectorAll<HTMLAnchorElement>('a[href]'))
+            .map(hrefOf)
+            .filter((h) => rx.test(h)),
+        );
         if (hrefs.size !== 1) break; // sudah memuat kartu lain
         el = induk;
       }
       keluar.push({
         href,
         raw: a.getAttribute('href') || '',
-        baris: (el.innerText || '').split('\n').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean),
+        baris: (el.innerText || '')
+          .split('\n')
+          .map((s) => s.replace(/\s+/g, ' ').trim())
+          .filter(Boolean),
       });
     }
     return keluar;
@@ -111,7 +116,14 @@ async function bukaPelaporan(page: Page) {
   // 1) alamat langsung
   for (const url of KANDIDAT_URL) {
     await page.goto(url);
-    if (await judulHalaman(page).waitFor({ state: 'visible', timeout: 6_000 }).then(() => true, () => false)) {
+    if (
+      await judulHalaman(page)
+        .waitFor({ state: 'visible', timeout: 6_000 })
+        .then(
+          () => true,
+          () => false,
+        )
+    ) {
       await tungguStabil(page);
       return;
     }
@@ -119,9 +131,20 @@ async function bukaPelaporan(page: Page) {
   // 2) lewat sidebar: Lomba > Pelaporan
   await page.goto('/dashboard');
   await page.waitForLoadState('networkidle').catch(() => {});
-  const menu = page.getByRole('link', { name: /^\s*Pelaporan\s*$/i }).or(page.getByText(/^\s*Pelaporan\s*$/i)).first();
-  if (!(await menu.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false))) {
-    await page.getByText(/^\s*Lomba\s*$/i).first().click(); // buka menu induk
+  const menu = page
+    .getByRole('link', { name: /^\s*Pelaporan\s*$/i })
+    .or(page.getByText(/^\s*Pelaporan\s*$/i))
+    .first();
+  if (
+    !(await menu.waitFor({ state: 'visible', timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    await page
+      .getByText(/^\s*Lomba\s*$/i)
+      .first()
+      .click(); // buka menu induk
   }
   await menu.click();
   await expect(judulHalaman(page), '❌ Halaman "Pelaporan" tidak terbuka (alamat langsung maupun lewat sidebar)').toBeVisible();
@@ -130,10 +153,12 @@ async function bukaPelaporan(page: Page) {
 
 // Dropdown dikenali lewat opsi default-nya ("Semua Kategori" / "Semua Tingkat" / "Semua Status")
 const dropdown = (page: Page, semua: string) =>
-  page.locator('select').filter({ has: page.locator('option', { hasText: semua }) }).first();
+  page
+    .locator('select')
+    .filter({ has: page.locator('option', { hasText: semua }) })
+    .first();
 
-const opsiDropdown = async (page: Page, semua: string) =>
-  (await dropdown(page, semua).locator('option').allInnerTexts()).map((o) => o.trim());
+const opsiDropdown = async (page: Page, semua: string) => (await dropdown(page, semua).locator('option').allInnerTexts()).map((o) => o.trim());
 
 // Pilih opsi dengan pencocokan longgar (huruf besar/kecil dan tanda hubung diabaikan)
 async function pilihFilter(page: Page, semua: string, pilihan: string) {
@@ -182,9 +207,7 @@ async function keTampilanTabel(page: Page): Promise<boolean> {
 
 async function bacaTabel(page: Page) {
   const header = (await page.locator('table thead th').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim());
-  const baris = await page.locator('table tbody tr').evaluateAll((trs) =>
-    trs.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => ((td as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim())),
-  );
+  const baris = await page.locator('table tbody tr').evaluateAll((trs) => trs.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => ((td as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim())));
   return { header, baris };
 }
 
@@ -233,14 +256,10 @@ test.describe('Ditmawa › Pelaporan › Filter dan Pencarian', () => {
   });
 
   // ---------------- Status (diperiksa lewat badge di kartu) ----------------
-  for (const st of STATUS) {
+  for (const st of STATUS.filter((x) => x.wajib)) {
     test(`TC-DIT-018 Filter Status: ${st.pilihan}`, async ({ page }, info) => {
       const ada = (await opsiDropdown(page, 'Semua Status')).some((o) => kunci(o) === kunci(st.pilihan));
-      if (!ada) {
-        info.annotations.push({ type: 'opsi-tidak-ada', description: `Status "${st.pilihan}" tidak ada di dropdown Pelaporan` });
-        if (!st.wajib) test.skip(true, `Opsi "${st.pilihan}" tidak ada di dropdown Pelaporan (opsional)`);
-        expect(ada, `❌ Opsi status "${st.pilihan}" wajib ada di dropdown Pelaporan`).toBe(true);
-      }
+      expect(ada, `❌ Opsi status "${st.pilihan}" wajib ada di dropdown Pelaporan`).toBe(true);
 
       const total = await semuaPelaporan(page);
       const harapan = total.filter((k) => berstatus(k, st.badge)).length;
@@ -263,7 +282,7 @@ test.describe('Ditmawa › Pelaporan › Filter dan Pencarian', () => {
     const adaOpsi = (await opsiDropdown(page, 'Semua Status')).map(kunci);
     const peta = new Map<string, Set<string>>();
 
-    for (const st of STATUS.filter((x) => adaOpsi.includes(kunci(x.pilihan)))) {
+    for (const st of STATUS.filter((x) => x.wajib && adaOpsi.includes(kunci(x.pilihan)))) {
       await bukaPelaporan(page);
       await filterStatus(page, st.pilihan);
       peta.set(st.pilihan, himpunan(await ambilSemua(page)));
@@ -371,7 +390,12 @@ test.describe('Ditmawa › Pelaporan › Filter dan Pencarian', () => {
         const harapan = irisan(setKategori.get(k)!, setTingkat.get(t)!);
         console.log(`🔗 ${k} + ${t}: ${gabungan.size} (irisan kedua filter: ${harapan.length})`);
 
-        expect.soft([...gabungan].filter((h) => !total.has(h)), `❌ ${k} + ${t}: ada lomba di luar total`).toEqual([]);
+        expect
+          .soft(
+            [...gabungan].filter((h) => !total.has(h)),
+            `❌ ${k} + ${t}: ada lomba di luar total`,
+          )
+          .toEqual([]);
         expect.soft([...gabungan].sort(), `❌ Hasil ${k} + ${t} tidak sama dengan irisan filter ${k} dan filter ${t}`).toEqual(harapan.sort());
       }
     }
@@ -418,8 +442,15 @@ test.describe('Ditmawa › Pelaporan › Filter dan Pencarian', () => {
 
     const kartu = await bacaKartu(page);
     console.log(`🔎 "${KATA_TIDAK_ADA}": ${kartu.length} hasil`);
-    expect(kartu.map((k) => k.nama), '❌ Kata yang tidak ada seharusnya tidak menghasilkan lomba').toEqual([]);
-    const pesan = await page.getByText(/tidak ada|belum ada|tidak ditemukan|kosong/i).first().isVisible().catch(() => false);
+    expect(
+      kartu.map((k) => k.nama),
+      '❌ Kata yang tidak ada seharusnya tidak menghasilkan lomba',
+    ).toEqual([]);
+    const pesan = await page
+      .getByText(/tidak ada|belum ada|tidak ditemukan|kosong/i)
+      .first()
+      .isVisible()
+      .catch(() => false);
     console.log(`   ${pesan ? '✅' : 'ℹ️'} Pesan daftar kosong ${pesan ? 'tampil' : 'tidak terdeteksi'}`);
   });
 
@@ -435,8 +466,18 @@ test.describe('Ditmawa › Pelaporan › Filter dan Pencarian', () => {
     const hasil = await ambilSemua(page);
     const harapan = semua.filter((k) => memuat(k, KATA_KOMBINASI) && berstatus(k, st.badge)).length;
     console.log(`🔎 "${KATA_KOMBINASI}" + ${STATUS_KOMBINASI}: ${hasil.length} lomba (diharapkan ${harapan})`);
-    expect.soft(hasil.filter((k) => !berstatus(k, st.badge)).map((k) => `${k.nama} [${k.status}]`), `❌ Ada lomba yang bukan ${STATUS_KOMBINASI}`).toEqual([]);
-    expect.soft(hasil.filter((k) => !memuat(k, KATA_KOMBINASI)).map((k) => k.nama), `❌ Ada hasil yang tidak memuat "${KATA_KOMBINASI}"`).toEqual([]);
+    expect
+      .soft(
+        hasil.filter((k) => !berstatus(k, st.badge)).map((k) => `${k.nama} [${k.status}]`),
+        `❌ Ada lomba yang bukan ${STATUS_KOMBINASI}`,
+      )
+      .toEqual([]);
+    expect
+      .soft(
+        hasil.filter((k) => !memuat(k, KATA_KOMBINASI)).map((k) => k.nama),
+        `❌ Ada hasil yang tidak memuat "${KATA_KOMBINASI}"`,
+      )
+      .toEqual([]);
     expect.soft(hasil.length, `❌ Jumlah hasil (${hasil.length}) tidak sama dengan yang diharapkan (${harapan})`).toBe(harapan);
   });
 

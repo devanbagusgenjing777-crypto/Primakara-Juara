@@ -81,24 +81,25 @@ async function cariBerdasarkanId(page: Page, idLomba: string): Promise<HasilTand
 // Cari lewat kolom pencarian, lalu ambil kartu ke-n yang masih punya tombol Setujui (halaman pertama hasil)
 async function cariBerdasarkanKata(page: Page, kata: string, urutan: number): Promise<HasilTanda | null> {
   await bukaDaftarPengajuan(page, 1);
-  const kolom = page.getByPlaceholder(/cari nama lomba/i);
-  await kolom.fill(kata);
-  await kolom.press('Enter'); // tidak masalah kalau pencarian sudah otomatis saat mengetik
-  await page.waitForTimeout(800);
-  await page.waitForLoadState('networkidle');
 
-  // tunggu hasil pencarian stabil (jumlah lomba sama dua kali berturut-turut)
+  if (kata.trim()) {
+    const kolom = page.getByPlaceholder(/cari nama lomba/i);
+    await kolom.fill(kata);
+    await kolom.press('Enter');
+    await page.waitForLoadState('networkidle');
+  }
+
   let sebelumnya = -1;
   let h: HasilTanda | null = null;
   for (let i = 0; i < 10; i++) {
     h = await tandaiKartu(page, { urutan });
-    if (h.semuaId.length === sebelumnya) break;
+    if (h.semuaId.length === sebelumnya && h.semuaId.length > 0) break;
     sebelumnya = h.semuaId.length;
-    await page.waitForTimeout(700);
   }
-  console.log(`🔎 Pencarian "${kata}": ${h?.semuaId.length ?? 0} lomba, ${h?.jumlahKartu ?? 0} masih punya tombol Setujui`);
+
   return h && h.ketemu ? h : null;
 }
+
 
 // ---------------------------------------------------------------
 // Test
@@ -116,23 +117,18 @@ for (const k of kasusPersetujuan) {
     let idLomba = '';
     let hasil: HasilTanda | null = null;
 
-    if (k.sumber.jenis === 'catatan') {
-      const catatan = bacaLomba();
-      expect(catatan, '❌ Tidak ada catatan lomba dari tahap pengajuan. Jalankan pengajuan.lomba.spec.ts dulu.').toBeTruthy();
-      idLomba = catatan!.url.match(/\/lomba\/(\d+)/)?.[1] ?? '';
-      expect(idLomba, `❌ ID lomba tidak terbaca dari catatan: ${catatan!.url}`).toBeTruthy();
-      console.log(`🎯 Lomba target: #${idLomba} (status catatan: ${catatan!.status})`);
+if (k.sumber.jenis === 'catatan') {
+  const catatan = bacaLomba();
+  expect(catatan, '❌ Tidak ada catatan lomba dari tahap pengajuan.').toBeTruthy();
 
-      // Gagal cepat: lomba yang sudah lewat tahap pengajuan tidak punya tombol Setujui lagi
-      expect(
-        String(catatan!.status).toLowerCase(),
-        `❌ Catatan menunjuk lomba #${idLomba} yang berstatus "${catatan!.status}", bukan "Diajukan", jadi sudah melewati tahap persetujuan. ` +
-          'Jalankan dulu: npx playwright test tests/mahasiswa/pengajuan.lomba.spec.ts --project=mahasiswa -g "TC-MHS-PGJ-001" ' +
-          'untuk membuat pengajuan baru, atau ganti "sumber" di tests/data/persetujuan.data.ts.',
-      ).toBe('diajukan');
+  idLomba = catatan!.url.match(/\/lomba\/(\d+)/)?.[1] ?? '';
+  expect(idLomba, `❌ ID lomba tidak terbaca dari catatan: ${catatan!.url}`).toBeTruthy();
 
-      hasil = await cariBerdasarkanId(page, idLomba);
-    } else if (k.sumber.jenis === 'id') {
+  console.log(`🎯 Mencari lomba #${idLomba} berstatus Diajukan di menu Pengajuan...`);
+  hasil = await cariBerdasarkanId(page, idLomba);
+}
+
+else if (k.sumber.jenis === 'id') {
       idLomba = k.sumber.id;
       console.log(`🎯 Lomba target: #${idLomba} (dari data uji)`);
       hasil = await cariBerdasarkanId(page, idLomba);

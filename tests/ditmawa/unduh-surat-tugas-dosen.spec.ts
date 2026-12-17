@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import fs from 'fs';
+import path from 'path';
 
 // ============================================================================
 // SURAT TUGAS - DOSEN PEMBINA (masuk lewat auth Ditmawa → Login As)
@@ -47,9 +48,7 @@ test.describe('Dosen Pembina (via Auth Ditmawa) › Surat Tugas', () => {
         .filter({ has: page.locator('option', { hasText: /dosen/i }) })
         .first();
       if (await ddRole.isVisible({ timeout: 3_000 }).catch(() => false)) {
-        const opsiDosen = (await ddRole.locator('option').allInnerTexts())
-          .map((o) => o.trim())
-          .find((o) => /dosen/i.test(o));
+        const opsiDosen = (await ddRole.locator('option').allInnerTexts()).map((o) => o.trim()).find((o) => /dosen/i.test(o));
         if (opsiDosen) {
           await ddRole.selectOption({ label: opsiDosen });
           await page.waitForTimeout(700);
@@ -69,10 +68,7 @@ test.describe('Dosen Pembina (via Auth Ditmawa) › Surat Tugas', () => {
           .getByRole('button', { name: /login as|masuk|pilih|impersonate/i })
           .first();
 
-    await expect(
-      tombolMasukDosen,
-      '❌ Tombol untuk masuk sebagai Dosen Pembina di halaman Login As tidak ditemukan'
-    ).toBeVisible({ timeout: 10_000 });
+    await expect(tombolMasukDosen, '❌ Tombol untuk masuk sebagai Dosen Pembina di halaman Login As tidak ditemukan').toBeVisible({ timeout: 10_000 });
     await tombolMasukDosen.click();
     await page.waitForLoadState('networkidle').catch(() => {});
     await expect(page, '❌ Gagal beralih ke Dashboard Dosen Pembina').toHaveURL(/\/dashboard/i, {
@@ -107,9 +103,7 @@ test.describe('Dosen Pembina (via Auth Ditmawa) › Surat Tugas', () => {
         .filter({ has: page.locator('option', { hasText: /semua status/i }) })
         .first();
       if (await ddStatus.isVisible({ timeout: 3_000 }).catch(() => false)) {
-        const opsiDisetujui = (await ddStatus.locator('option').allInnerTexts())
-          .map((o) => o.trim())
-          .find((o) => /^disetujui$/i.test(o));
+        const opsiDisetujui = (await ddStatus.locator('option').allInnerTexts()).map((o) => o.trim()).find((o) => /^disetujui$/i.test(o));
         if (opsiDisetujui) {
           await ddStatus.selectOption({ label: opsiDisetujui });
           await page.waitForLoadState('networkidle').catch(() => {});
@@ -137,10 +131,7 @@ test.describe('Dosen Pembina (via Auth Ditmawa) › Surat Tugas', () => {
           .locator('main a, main [role="button"], main tr, main .cursor-pointer')
           .filter({ hasText: /202\d|Disetujui|Selesai|Menunggu/i })
           .first();
-        await expect(
-          kartuPertama,
-          `❌ Tidak ditemukan daftar/tautan lomba di halaman ${page.url()}`
-        ).toBeVisible({ timeout: 10_000 });
+        await expect(kartuPertama, `❌ Tidak ditemukan daftar/tautan lomba di halaman ${page.url()}`).toBeVisible({ timeout: 10_000 });
         langkah('🖱️ Mengklik kartu lomba pertama');
         await kartuPertama.click();
       }
@@ -153,10 +144,7 @@ test.describe('Dosen Pembina (via Auth Ditmawa) › Surat Tugas', () => {
       .or(page.getByRole('link', { name: /surat tugas/i }))
       .first();
 
-    await expect(
-      tombolSuratTugas,
-      `❌ Tombol/tautan "Surat Tugas" tidak ditemukan di ${page.url()}`
-    ).toBeVisible({ timeout: 15_000 });
+    await expect(tombolSuratTugas, `❌ Tombol/tautan "Surat Tugas" tidak ditemukan di ${page.url()}`).toBeVisible({ timeout: 15_000 });
 
     langkah('📥 Mengklik tombol unduh Surat Tugas');
     const hasil = await Promise.race([
@@ -167,10 +155,14 @@ test.describe('Dosen Pembina (via Auth Ditmawa) › Surat Tugas', () => {
 
     if (hasil.jenis === 'download') {
       const namaFile = hasil.data.suggestedFilename();
-      const pathFile = await hasil.data.path();
       expect(namaFile, '❌ Nama file Surat Tugas kosong').toBeTruthy();
-      expect(pathFile, '❌ File hasil unduhan tidak tersimpan').toBeTruthy();
-      const ukuran = fs.statSync(pathFile!).size;
+      const gagal = await hasil.data.failure();
+      expect(gagal, `❌ Unduhan gagal: ${gagal}`).toBeNull();
+      const pathSimpan = path.join('test-results', 'unduhan', namaFile);
+      fs.mkdirSync(path.dirname(pathSimpan), { recursive: true });
+      await hasil.data.saveAs(pathSimpan);
+
+      const ukuran = fs.statSync(pathSimpan).size;
       expect(ukuran, '❌ Ukuran file Surat Tugas 0 byte').toBeGreaterThan(0);
       sukses('SURAT-TUGAS-DP', `File "${namaFile}" (${ukuran} bytes) berhasil diunduh`);
     } else {

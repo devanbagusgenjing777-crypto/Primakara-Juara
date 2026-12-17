@@ -1,16 +1,21 @@
-// =====================================================================
-// DITMAWA — Finalisasi lomba (Menunggu Finalisasi → Selesai → Arsip)
-// Langkah: Pelaporan → buka lomba → cek laporan hasil → "Tandai Selesai" → cek Arsip
-// Data uji : tests/data/finalisasi.data.ts
-// Jalankan : npx playwright test tests/ditmawa/finalisasi.spec.ts --project=ditmawa --headed
-// Pilih lomba tertentu: isi di .env  LOMBA_ID=70  (kalau kosong → ambil lomba pertama
-//                       berstatus "Menunggu Finalisasi" di menu Pelaporan)
-// =====================================================================
 import { test, expect, type Page } from '@playwright/test';
-import { URL_PELAPORAN, URL_ARSIP, STATUS_AWAL, STATUS_AKHIR, BAGIAN_DETAIL, LABEL_LAPORAN, TOMBOL_FINALISASI, TEKS_KUNCI } from '../data/finalisasi.data';
+import {
+  URL_PELAPORAN,
+  URL_ARSIP,
+  STATUS_AWAL,
+  STATUS_LAPORAN_HASIL,
+  STATUS_AKHIR,
+  BAGIAN_DETAIL,
+  LABEL_LAPORAN,
+  POLA_TOMBOL_UNDUH,
+  TOMBOL_FINALISASI,
+  TEKS_KUNCI,
+} from '../data/finalisasi.data';
 import { bacaLomba, simpanLomba } from '../data/lomba.state';
 
-// alamat mahasiswa (/lomba/70) → alamat Ditmawa (/kemahasiswaan/lomba/70)
+const STATUS_DIDUKUNG = [STATUS_AWAL, STATUS_LAPORAN_HASIL] as const;
+type StatusDidukung = (typeof STATUS_DIDUKUNG)[number];
+
 const keAlamatDitmawa = (url: string) => {
   const id = url.match(/\/lomba\/(\d+)/)?.[1];
   return id ? `/kemahasiswaan/lomba/${id}` : url;
@@ -19,7 +24,6 @@ const keAlamatDitmawa = (url: string) => {
 const ID = 'TC-DIT-FINAL';
 const langkah = (m: string) => console.log(`   ➡️  ${m}`);
 
-// Menghitung teks status persis di halaman (abaikan dropdown/menu)
 async function hitungStatus(page: Page, status: string): Promise<number> {
   return page.evaluate((s) => {
     return [...document.querySelectorAll('body *')]
@@ -42,23 +46,15 @@ async function jumlahSelesaiDiArsip(page: Page): Promise<number> {
   return total;
 }
 
-test(`${ID} — Ditmawa menandai lomba selesai (masuk Arsip)`, async ({ page }) => {
-  console.log(`\n🚦 [${ID}] Finalisasi lomba oleh Ditmawa`);
+async function cariLombaPelaporan(page: Page): Promise<{ href: string; status: StatusDidukung } | null> {
+  await page.goto(URL_PELAPORAN);
+  await page.waitForLoadState('networkidle');
 
-  // 1) Cari lomba berstatus Menunggu Finalisasi di menu Pelaporan
-  // Prioritas: LOMBA_ID di .env → lomba terakhir dari pasca.lomba.spec.ts → cari di Pelaporan
-  let urlDetail = process.env.LOMBA_ID ? `/kemahasiswaan/lomba/${process.env.LOMBA_ID}` : '';
-  const catatan = bacaLomba();
-  if (!urlDetail && catatan?.status === STATUS_AWAL) {
-    urlDetail = keAlamatDitmawa(catatan.url);
-    langkah(`🔗 Memakai lomba dari pasca.lomba.spec.ts (dicatat ${catatan.waktu})`);
-  }
-  if (!urlDetail) {
-    langkah(`📚 Membuka menu Pelaporan, mencari lomba "${STATUS_AWAL}"`);
-    await page.goto(URL_PELAPORAN);
-    await page.waitForLoadState('networkidle');
+  for (const targetStatus of STATUS_DIDUKUNG) {
     const href = await page.evaluate((status) => {
-      const el = [...document.querySelectorAll('body *')].find((e) => e.children.length === 0 && (e.textContent || '').trim() === status) as HTMLElement | undefined;
+      const el = [...document.querySelectorAll('body *')].find(
+        (e) => e.children.length === 0 && (e.textContent || '').trim() === status,
+      ) as HTMLElement | undefined;
       if (!el) return null;
       const a = el.closest('a') as HTMLAnchorElement | null;
       if (a) return a.getAttribute('href');
@@ -69,29 +65,104 @@ test(`${ID} — Ditmawa menandai lomba selesai (masuk Arsip)`, async ({ page }) 
         cur = cur.parentElement;
       }
       return null;
-    }, STATUS_AWAL);
-    test.skip(!href, `Tidak ada lomba berstatus "${STATUS_AWAL}". Jalankan dulu pasca.lomba.spec.ts (TC-MHS-PASCA-02).`);
-    urlDetail = new URL(href!, page.url()).pathname;
+    }, targetStatus);
+
+    if (href) {
+      return { href: new URL(href, page.url()).pathname, status: targetStatus };
+    }
   }
+
+  return null;
+}
+
+async function prosesUnduh(page: Page, statusSaatIni: StatusDidukung): Promise<void> {
+  const tombolUnduh = page
+    .getByRole('button', { name: POLA_TOMBOL_UNDUH })
+    .or(page.getByRole('link', { name: POLA_TOMBOL_UNDUH }))
+    .first();
+
+  await expect(
+    tombolUnduh,
+    `❌ Tombol/tautan unduh tidak ditemukan pada status "${statusSaatIni}"`,
+  ).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 10_000 }).catch(() => null),
+    tombolUnduh.click(),
+  ]);
+
+  if (download) {
+    langkah(`📥 [${statusSaatIni}] File terunduh: ${download.suggestedFilename()}`);
+  } else {
+    langkah(`📥 [${statusSaatIni}] Tombol unduh diklik`);
+  }
+}
+
+async function bacaStatusDetail(page: Page): Promise<StatusDidukung | null> {
+  for (const st of STATUS_DIDUKUNG) {
+    const terlihat = await page
+      .getByText(st, { exact: true })
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (terlihat) return st;
+  }
+  return null;
+}
+
+test(`${ID} — Ditmawa memproses & mengunduh lomba (Menunggu Finalisasi / Menunggu Laporan Hasil)`, async ({ page }) => {
+  console.log(`\n🚦 [${ID}] Proses & unduh lomba oleh Ditmawa`);
+
+  let urlDetail = process.env.LOMBA_ID ? `/kemahasiswaan/lomba/${process.env.LOMBA_ID}` : '';
+  let statusTerdeteksi: StatusDidukung | null = null;
+
+  const catatan = bacaLomba();
+  if (!urlDetail && catatan && STATUS_DIDUKUNG.includes(catatan.status as StatusDidukung)) {
+    urlDetail = keAlamatDitmawa(catatan.url);
+    statusTerdeteksi = catatan.status as StatusDidukung;
+    langkah(`🔗 Memakai lomba dari catatan (status: ${statusTerdeteksi}, dicatat ${catatan.waktu})`);
+  }
+
+  if (!urlDetail) {
+    langkah(`📚 Membuka menu Pelaporan, mencari status "${STATUS_DIDUKUNG.join('" atau "')}"`);
+    const ditemukan = await cariLombaPelaporan(page);
+    test.skip(
+      !ditemukan,
+      `Tidak ada lomba berstatus "${STATUS_DIDUKUNG.join('" maupun "')}" di menu Pelaporan.`,
+    );
+    urlDetail = ditemukan!.href;
+    statusTerdeteksi = ditemukan!.status;
+  }
+
   langkah(`🎯 Lomba terpilih: ${urlDetail}`);
 
-  // 2) Catat jumlah "Selesai" di Arsip sebelum finalisasi
+  await page.goto(urlDetail);
+  await page.waitForLoadState('networkidle');
+
+  const statusHalaman = (await bacaStatusDetail(page)) ?? statusTerdeteksi ?? STATUS_LAPORAN_HASIL;
+  langkah(`📌 Status di halaman detail: ${statusHalaman}`);
+
+  await prosesUnduh(page, statusHalaman);
+
+  if (statusHalaman === STATUS_LAPORAN_HASIL) {
+    console.log(`✅ [${ID}] SELESAI — ${urlDetail} diproses & diunduh pada status "${STATUS_LAPORAN_HASIL}"`);
+    return;
+  }
+
   const sebelum = await jumlahSelesaiDiArsip(page);
   langkah(`🗄️ Arsip sebelum: ${sebelum} lomba berstatus ${STATUS_AKHIR}`);
 
-  // 3) Buka detail dan cek laporan hasil sudah lengkap
   await page.goto(urlDetail);
   await page.waitForLoadState('networkidle');
+
   for (const b of BAGIAN_DETAIL) {
     await expect(page.getByText(b, { exact: true }).first(), `❌ Bagian "${b}" tidak tampil`).toBeVisible();
   }
-  // Rekening tidak ditampilkan oleh sistem, jadi dilewati dari pengecekan label
   for (const l of LABEL_LAPORAN.filter((x) => !/^rekening$/i.test(x))) {
     await expect(page.getByText(l, { exact: true }).first(), `❌ Isian laporan "${l}" tidak tampil`).toBeVisible();
   }
   langkah('📄 Laporan hasil lengkap');
 
-  // 4) Tandai selesai (konfirmasi kalau ada dialog)
   const tombol = page.getByRole('button', { name: TOMBOL_FINALISASI });
   await expect(tombol, `❌ Tombol "${TOMBOL_FINALISASI}" tidak ditemukan`).toBeVisible();
   await expect(page.getByText(TEKS_KUNCI)).toBeVisible();
@@ -107,10 +178,8 @@ test(`${ID} — Ditmawa menandai lomba selesai (masuk Arsip)`, async ({ page }) 
       .click();
   }
 
-  // 5) Setelah selesai: tombol hilang (data terkunci)
   await expect(tombol, '❌ Tombol "Tandai Selesai" masih ada setelah finalisasi').toBeHidden();
 
-  // 6) Arsip bertambah 1
   const sesudah = await jumlahSelesaiDiArsip(page);
   langkah(`🗄️ Arsip sesudah: ${sesudah} lomba berstatus ${STATUS_AKHIR}`);
   expect(sesudah, `❌ Arsip tidak bertambah (sebelum ${sebelum}, sesudah ${sesudah})`).toBe(sebelum + 1);

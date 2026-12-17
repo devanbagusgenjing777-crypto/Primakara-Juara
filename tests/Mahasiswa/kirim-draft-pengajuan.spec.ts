@@ -4,12 +4,44 @@ import { URL_PENGAJUAN, STATUS_PENGAJUAN } from '../data/hapus-draft-pengajuan.d
 // ============================================================================
 // PENGAJUAN - MAHASISWA: TC-MHS-069
 // Mengirim pengajuan dari Draft (menjadi Diajukan)
-// Prasyarat : Terdapat minimal 1 pengajuan berstatus "Draft" yang datanya sudah lengkap
-// File tujuan : tests/Mahasiswa/kirim-draft-pengajuan.spec.ts
-// Jalankan    : npx playwright test tests/Mahasiswa/kirim-draft-pengajuan.spec.ts --project=mahasiswa --headed
+// Jika belum ada "Draft", skrip akan membuat & menyimpan 1 Draft lengkap dulu
+// File tujuan : tests/mahasiswa/kirim-draft-pengajuan.spec.ts
+// Jalankan    : npx playwright test tests/mahasiswa/kirim-draft-pengajuan.spec.ts --project=mahasiswa --headed
 // ============================================================================
 
 type Kartu = { i: number; id: string; status: string; nama: string; teks: string };
+
+const tgl = (plus: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + plus);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+const dataDraftDasar = {
+  nama: 'LOMBA INTUISI PRIMAKARA 2026',
+  jenis: 'UI/UX Design',
+  penyelenggara: 'Primakara University',
+  link: 'makanenak.com',
+  poster: 'tests/files/logo-primakara.jpg',
+  bersamaTeman: false,
+  hariDaftar: 0,
+  hariPelaksanaan: 3,
+  hariPengumuman: 7,
+  kategori: 'Non-Akademik',
+  tingkat: 'Lokal',
+  prestise: 'Bergengsi',
+  peserta: 'Antar Mahasiswa',
+  pelaksanaan: 'Offline' as const,
+  lokasi: 'Dalam Bali',
+  jmlPrimakara: 5,
+  jmlPeserta: 40,
+  dosen: true,
+  dosenCari: 'ISTRI',
+  dosenNama: 'A.A. ISTRI ITA PARAMITHA, S.PD., M.KOM.',
+  biaya: '70000',
+  dispensasi: true,
+};
 
 async function bacaKartu(page: Page): Promise<Kartu[]> {
   return page.evaluate((daftarStatus) => {
@@ -65,11 +97,97 @@ async function tungguStabil(page: Page) {
   }
 }
 
+async function buatDraftBaru(page: Page): Promise<string> {
+  const lanjut = () => page.getByRole('button', { name: 'Lanjut' }).click();
+
+  await page.goto('/dashboard');
+  await page.getByRole('link', { name: 'Pengajuan', exact: true }).click();
+  await page
+    .getByRole('link', { name: /ajukan|buat|tambah|baru/i })
+    .or(page.getByRole('button', { name: /ajukan|buat|tambah|baru/i }))
+    .first()
+    .click();
+
+  await expect(page).toHaveURL(/\/lomba\/\d+\/wizard\//);
+  const idLomba = page.url().match(/\/lomba\/(\d+)\//)?.[1];
+  expect(idLomba, 'ID lomba pada URL wizard tidak ditemukan').toBeTruthy();
+
+  // 1. Tim
+  await page.getByRole('button', { name: '1. Tim' }).click();
+  await lanjut();
+
+  // 2. Detail
+  await expect(page.getByLabel('Nama Lomba')).toBeVisible();
+  await page.getByLabel('Nama Lomba').fill(dataDraftDasar.nama);
+  await page.getByRole('button', { name: dataDraftDasar.jenis, exact: true }).click();
+  await page.getByLabel('Penyelenggara').fill(dataDraftDasar.penyelenggara);
+  await page.getByLabel(/Link/i).fill(dataDraftDasar.link);
+  await page.locator('input[type=file]').first().setInputFiles(dataDraftDasar.poster);
+  await page.getByRole('button', { name: dataDraftDasar.bersamaTeman ? 'Ya' : 'Tidak', exact: true }).click();
+  await lanjut();
+
+  // 3. Jadwal
+  await expect(page.getByLabel('Tanggal Daftar')).toBeVisible();
+  await page.getByLabel('Tanggal Daftar').fill(tgl(dataDraftDasar.hariDaftar));
+  await page.getByLabel('Tanggal Pelaksanaan').fill(tgl(dataDraftDasar.hariPelaksanaan));
+  await page.getByLabel('Tanggal Pengumuman').fill(tgl(dataDraftDasar.hariPengumuman));
+  await page.getByRole('button', { name: dataDraftDasar.kategori, exact: true }).click();
+  await page.getByRole('button', { name: dataDraftDasar.tingkat, exact: true }).click();
+  await page.getByRole('button', { name: dataDraftDasar.prestise, exact: true }).click();
+  await page.getByRole('button', { name: dataDraftDasar.peserta, exact: true }).click();
+  await lanjut();
+
+  // 4. Pelaksanaan
+  await expect(page.getByLabel('Jumlah Mahasiswa Primakara Ikut')).toBeVisible();
+  await page.getByRole('button', { name: dataDraftDasar.pelaksanaan, exact: true }).click();
+  if (dataDraftDasar.lokasi) {
+    await page.getByRole('button', { name: dataDraftDasar.lokasi, exact: true }).click();
+  }
+  await page.getByLabel('Jumlah Mahasiswa Primakara Ikut').fill(String(dataDraftDasar.jmlPrimakara));
+  await page.getByLabel('Jumlah Seluruh Peserta Lomba').fill(String(dataDraftDasar.jmlPeserta));
+  await page.getByRole('button', { name: dataDraftDasar.dosen ? 'Ya' : 'Tidak', exact: true }).click();
+  if (dataDraftDasar.dosen) {
+    const cari = page.getByRole('textbox', { name: /Cari Dosen Pendamping/i });
+    const ganti = page.getByText('Ganti', { exact: true }).first();
+    await cari.or(ganti).first().waitFor();
+
+    const sudahBenar = await page.getByText(dataDraftDasar.dosenNama, { exact: false }).first().isVisible().catch(() => false);
+    if (!sudahBenar) {
+      if (await ganti.isVisible().catch(() => false)) {
+        await ganti.click();
+      }
+      await expect(cari).toBeVisible();
+      await cari.fill(dataDraftDasar.dosenCari);
+      await page.getByText(dataDraftDasar.dosenNama, { exact: false }).first().click();
+    }
+    await expect(page.getByText(dataDraftDasar.dosenNama, { exact: false }).first()).toBeVisible();
+  }
+  await lanjut();
+
+  // 5. Biaya
+  await expect(page.getByLabel(/Biaya Pendaftaran/i)).toBeVisible();
+  await page.getByLabel(/Biaya Pendaftaran/i).fill(dataDraftDasar.biaya);
+  await page.locator('input[type=file]').last().setInputFiles(dataDraftDasar.poster);
+  if (dataDraftDasar.dispensasi) {
+    await page.getByRole('button', { name: 'Ya', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Tanggal Surat Dispensasi' }).fill(tgl(dataDraftDasar.hariPelaksanaan));
+  }
+  await lanjut();
+
+  await expect(page.getByRole('button', { name: 'Kirim Pengajuan' })).toBeVisible({ timeout: 15_000 });
+
+  // Keluar ke dashboard tanpa submit agar tersimpan sebagai Draft
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/dashboard/);
+  console.log(`   🆕 Draft baru #${idLomba} berhasil dibuat dan disimpan`);
+  return idLomba!;
+}
+
 test.describe('Mahasiswa › Lomba › Pengajuan › Kirim Draft', () => {
   test('TC-MHS-069: Mengirim pengajuan dari Draft menjadi Diajukan', async ({ page }) => {
+    test.setTimeout(180_000);
     console.log('\n▶ [TC-MHS-069] Mengirim pengajuan dari status Draft menjadi Diajukan');
 
-    // Terima dialog bawaan browser jika ada
     page.on('dialog', async (dlg) => {
       console.log(`   💬 Dialog browser: "${dlg.message()}"`);
       await dlg.accept();
@@ -80,24 +198,36 @@ test.describe('Mahasiswa › Lomba › Pengajuan › Kirim Draft', () => {
     await expect(page.getByRole('heading', { name: 'Pengajuan', exact: true })).toBeVisible();
     await tungguStabil(page);
 
-    const ddStatus = page
-      .locator('select')
-      .filter({ has: page.locator('option', { hasText: 'Semua Status' }) })
-      .first();
-    const opsiDraft = (await ddStatus.locator('option').allInnerTexts())
-      .map((o) => o.trim())
-      .find((o) => /^draft/i.test(o));
-    if (opsiDraft) {
-      await ddStatus.selectOption({ label: opsiDraft });
-      await page.waitForTimeout(500);
+    const pilihFilterDraft = async () => {
+      const ddStatus = page
+        .locator('select')
+        .filter({ has: page.locator('option', { hasText: 'Semua Status' }) })
+        .first();
+      const opsiDraft = (await ddStatus.locator('option').allInnerTexts())
+        .map((o) => o.trim())
+        .find((o) => /^draft/i.test(o));
+      if (opsiDraft) {
+        await ddStatus.selectOption({ label: opsiDraft });
+        await page.waitForTimeout(500);
+        await tungguStabil(page);
+      }
+    };
+
+    await pilihFilterDraft();
+    let daftarDraft = (await bacaKartu(page)).filter((k) => k.status === 'Draft' && k.id);
+
+    // Jika tidak ada Draft, buat 1 Draft lengkap dulu lalu kembali ke daftar Draft
+    if (daftarDraft.length === 0) {
+      console.log('   ℹ️ Tidak ada Draft di daftar, membuat Draft baru terlebih dahulu...');
+      await buatDraftBaru(page);
+      await page.goto(URL_PENGAJUAN);
+      await expect(page.getByRole('heading', { name: 'Pengajuan', exact: true })).toBeVisible();
       await tungguStabil(page);
+      await pilihFilterDraft();
+      daftarDraft = (await bacaKartu(page)).filter((k) => k.status === 'Draft' && k.id);
     }
 
-    const daftarDraft = (await bacaKartu(page)).filter((k) => k.status === 'Draft' && k.id);
-    test.skip(
-      daftarDraft.length === 0,
-      'Tidak ada pengajuan berstatus "Draft". Buat/lengkapi 1 Draft terlebih dahulu untuk menjalankan TC-MHS-069.'
-    );
+    expect(daftarDraft.length, 'Draft tetap tidak ditemukan setelah proses pembuatan draft').toBeGreaterThan(0);
 
     const target = daftarDraft[0];
     console.log(`   📝 Memilih Draft #${target.id} ("${target.nama}")`);
@@ -142,7 +272,6 @@ test.describe('Mahasiswa › Lomba › Pengajuan › Kirim Draft', () => {
     console.log(`   🖱️  Klik tombol: "${labelTombol}"`);
     await tombolKirim.click();
 
-    // Konfirmasi modal jika ada
     const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog')).first();
     if (await dialog.isVisible({ timeout: 3_000 }).catch(() => false)) {
       const btnKonfirm = dialog.getByRole('button', { name: /kirim|ajukan|ya|konfirmasi|lanjut/i }).last();
@@ -150,7 +279,6 @@ test.describe('Mahasiswa › Lomba › Pengajuan › Kirim Draft', () => {
       await btnKonfirm.click();
     }
 
-    // Tunggu hingga keluar dari halaman /wizard/ (atau tampilkan error validasi jika tertahan)
     const keluarWizard = await page
       .waitForURL((url) => !/\/wizard\//i.test(url.pathname), { timeout: 15_000 })
       .then(() => true)

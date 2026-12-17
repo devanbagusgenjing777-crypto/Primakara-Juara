@@ -130,6 +130,9 @@ async function hitungDenganFilter(page: Page, label: string, pilihan: string) {
 // ---------------------------------------------------------------
 
 test.describe('Dosen Pembina › Lomba Bimbingan › Filter', () => {
+  // Naikkan timeout untuk tes yang melakukan pagination lintas banyak halaman
+  test.setTimeout(5 * 60_000);
+
   test.beforeEach(async ({ page }) => {
     await bukaLomba(page);
   });

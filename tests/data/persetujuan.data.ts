@@ -23,7 +23,7 @@ export const kasusPersetujuan: KasusPersetujuan[] = [
   {
     id: 'TC-DIT-015',
     judul: 'Setujui lomba dari tahap pengajuan',
-    sumber: { jenis: 'catatan' },
+    sumber: { jenis: 'cari', kata: '', urutan: 0 },
     awalanST: 'ST-TEST',
     catat: true,
   },

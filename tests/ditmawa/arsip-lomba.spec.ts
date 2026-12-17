@@ -190,13 +190,28 @@ test.describe('Ditmawa › Arsip Lomba', () => {
     expect(bukanFinal, `❌ Ada lomba di Arsip yang belum berstatus final (${BADGE_FINAL.join('/')})`).toEqual([]);
   });
 
-  test('TC-DIT-019 Setiap kartu Arsip memuat nama lomba, mahasiswa, tanggal, dan universitas', async ({ page }) => {
-    const semua = await semuaArsip(page);
-    const cacat = semua
-      .filter((k) => !k.nama || !/\d{4}-\d{2}-\d{2}/.test(k.teks) || !/university|universitas/i.test(k.teks) || k.teks.split(' | ').length < 4)
-      .map((k) => k.teks);
-    expect(cacat, '❌ Ada kartu Arsip dengan informasi tidak lengkap').toEqual([]);
-  });
+// Contoh perbaikan: validasi field kartu dengan pola institusi yang lebih realistis
+// dan gunakan locator/assertion Playwright untuk elemen yang terlihat di layar.
+test('TC-DIT-019 Setiap kartu Arsip memuat nama lomba, mahasiswa, tanggal, dan universitas', async ({ page }) => {
+  await expect(page.getByRole('heading', { name: 'Arsip', exact: true })).toBeVisible();
+
+  const semua = await semuaArsip(page);
+  expect(semua.length, 'Arsip kosong').toBeGreaterThan(0);
+
+  const polaKampus = /(universitas|university|institut|politeknik|sekolah tinggi|akademi|\b(itb|its|ui|ugm|unair|undip|ipb|unpad)\b)/i;
+
+  const cacat = semua
+    .filter((k) => {
+      const bagian = k.teks.split(' | ').map((s) => s.trim());
+      const adaTanggal = /\d{4}-\d{2}-\d{2}/.test(k.teks);
+      const adaKampus = polaKampus.test(k.teks);
+      return !k.nama || bagian.length < 4 || !adaTanggal || !adaKampus;
+    })
+    .map((k) => k.teks);
+
+  expect(cacat, '❌ Ada kartu Arsip dengan informasi tidak lengkap').toEqual([]);
+});
+
 
   // ================= Arsip terkunci =================
   test('TC-DIT-019 Kartu di Arsip tidak punya tombol aksi (Setujui, Tolak, Edit, Hapus)', async ({ page }) => {
